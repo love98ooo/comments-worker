@@ -1,0 +1,32 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "comments-worker",
+	"main": "src/index.ts",
+	"compatibility_date": "2025-12-23",
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
+	// D1 数据库绑定
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_id": "YOUR_D1_DATABASE_ID"
+		}
+	],
+	// 环境变量
+	"vars": {
+		"DOMAIN": "YOUR_DOMAIN",
+		"EMAIL_DOMAIN": "YOUR_EMAIL_DOMAIN",
+		"EMAIL_FROM": "YOUR_EMAIL_ADDRESS",
+		"ADMIN_EMAIL": "YOUR_EMAIL_ADDRESS",
+		"FRONTEND_URL": "https://YOUR_DOMAIN",
+		"GITHUB_CLIENT_ID": "YOUR_GITHUB_CLIENT_ID",
+	},
+	"workers_dev": true,
+	"preview_urls": true,
+	"observability": {
+		"logs": {
+			"enabled": true
+		}
+	}
+}
