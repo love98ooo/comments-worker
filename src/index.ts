@@ -692,7 +692,7 @@ app.get(
   describeRoute({
     tags: ['认证'],
     summary: 'GitHub OAuth 登录',
-    description: '重定向到 GitHub 授权页面',
+    description: '重定向到 GitHub 授权页面。可通过 redirect 参数指定登录成功后的回调地址',
     responses: {
       302: { description: '重定向到 GitHub' }
     }
@@ -701,10 +701,26 @@ app.get(
     const redirectUri = `https://${c.env.DOMAIN}/auth/github/callback`
     const scope = 'read:user user:email'
 
+    const redirectTo = c.req.query('redirect') || c.env.FRONTEND_URL
+
+    let safeRedirect = c.env.FRONTEND_URL
+    try {
+      const redirectUrl = new URL(redirectTo)
+      const frontendUrl = new URL(c.env.FRONTEND_URL)
+      if (redirectUrl.origin === frontendUrl.origin ||
+          redirectUrl.hostname === 'localhost' ||
+          redirectUrl.hostname === '127.0.0.1') {
+        safeRedirect = redirectTo
+      }
+    } catch {
+      // URL 解析失败，使用默认值
+    }
+
     const url = new URL('https://github.com/login/oauth/authorize')
     url.searchParams.set('client_id', c.env.GITHUB_CLIENT_ID)
     url.searchParams.set('redirect_uri', redirectUri)
     url.searchParams.set('scope', scope)
+    url.searchParams.set('state', encodeURIComponent(safeRedirect))
 
     return c.redirect(url.toString())
   }
@@ -716,16 +732,19 @@ app.get(
   describeRoute({
     tags: ['认证'],
     summary: 'GitHub OAuth 回调',
-    description: '处理 GitHub OAuth 授权回调，成功后重定向到前端并携带 token',
+    description: '处理 GitHub OAuth 授权回调，成功后重定向到来源页面并携带 token',
     responses: {
-      302: { description: '重定向到前端' }
+      302: { description: '重定向到来源页面' }
     }
   }),
   async (c) => {
     const code = c.req.query('code')
+    const state = c.req.query('state')
+
+    const redirectTo = state ? decodeURIComponent(state) : c.env.FRONTEND_URL
 
     if (!code) {
-      return c.redirect(`${c.env.FRONTEND_URL}?error=missing_code`)
+      return c.redirect(`${redirectTo}?error=missing_code`)
     }
 
     try {
@@ -745,7 +764,7 @@ app.get(
       const tokenData = await tokenResponse.json<{ access_token?: string; error?: string }>()
 
       if (!tokenData.access_token) {
-        return c.redirect(`${c.env.FRONTEND_URL}?error=token_exchange_failed`)
+        return c.redirect(`${redirectTo}?error=token_exchange_failed`)
       }
 
       const userResponse = await fetch('https://api.github.com/user', {
@@ -799,7 +818,7 @@ app.get(
       }
 
       if (!user) {
-        return c.redirect(`${c.env.FRONTEND_URL}?error=user_creation_failed`)
+        return c.redirect(`${redirectTo}?error=user_creation_failed`)
       }
 
       const token = await createToken(
@@ -807,10 +826,13 @@ app.get(
         c.env.JWT_SECRET
       )
 
-      return c.redirect(`${c.env.FRONTEND_URL}?token=${token}`)
+      // 构建带 token 的重定向 URL
+      const finalRedirectUrl = new URL(redirectTo)
+      finalRedirectUrl.searchParams.set('token', token)
+      return c.redirect(finalRedirectUrl.toString())
     } catch (error) {
       console.error('GitHub OAuth 错误:', error)
-      return c.redirect(`${c.env.FRONTEND_URL}?error=oauth_failed`)
+      return c.redirect(`${redirectTo}?error=oauth_failed`)
     }
   }
 )
